@@ -100,11 +100,11 @@ namespace PacketDotNet;
                 var headerCopy = HeaderData;
                 memoryStream.Write(headerCopy, 0, headerCopy.Length);
 
-                PayloadPacketOrData.Value.AppendToMemoryStream(memoryStream);
+                PayloadPacketOrData.Value.CopyTo(memoryStream);
 
                 var bytes = memoryStream.ToArray();
                 return new ByteArraySegment(bytes, 0, bytes.Length);
-            }
+        }
         }
 
         /// <summary>
@@ -307,6 +307,49 @@ namespace PacketDotNet;
                 }
             }
         }
+
+        public void CopyTo(Stream stream)
+        {
+            // ensure calculated values are properly updated
+            RecursivelyUpdateCalculatedValues();
+
+            if (SharesMemoryWithSubPackets)
+            {
+                ByteArraySegment byteArraySegment;
+
+                // The high performance path that is often taken because it is called on
+                // packets that have not had their header, or any of their sub packets, resized
+                if (PayloadPacketOrData.IsValueCreated && PayloadPacketOrData.Value.Type == PayloadType.Packet && PayloadPacket != null)
+                {
+                    byteArraySegment = new ByteArraySegment(Header.Bytes,
+                                                            Header.Offset,
+                                                            Header.Length + PayloadPacket.TotalPacketLength);
+                }
+                else if (PayloadPacketOrData.IsValueCreated && PayloadPacketOrData.Value.Type == PayloadType.Bytes && PayloadDataSegment != null)
+                {
+                    byteArraySegment = new ByteArraySegment(Header.Bytes,
+                                                            Header.Offset,
+                                                            Header.Length + PayloadDataSegment.Length);
+                }
+                else
+                {
+                    byteArraySegment = new ByteArraySegment(Header.Bytes,
+                                                            Header.Offset,
+                                                            Header.BytesLength - Header.Offset);
+                }
+
+                Log.DebugFormat("SharesMemoryWithSubPackets, returning byte array {0}", byteArraySegment);
+
+                stream.Write(byteArraySegment.Bytes, byteArraySegment.Offset, byteArraySegment.Length);
+                return;
+            }
+
+            Log.Debug("rebuilding the byte array");
+
+            stream.Write(Header.Bytes, Header.Offset, Header.Length);
+
+            PayloadPacketOrData.Value.CopyTo(stream);
+    }
 
         /// <summary>
         /// Parse bytes into a packet

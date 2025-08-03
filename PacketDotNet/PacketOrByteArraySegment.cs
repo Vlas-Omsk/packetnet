@@ -66,22 +66,22 @@ namespace PacketDotNet;
         }
 
         /// <summary>
-        /// Appends either the byte array or the packet, if non-null, to the <see cref="MemoryStream" />.
+        /// Appends either the byte array or the packet, if non-null, to the <see cref="Stream" />.
         /// </summary>
-        /// <param name="memoryStream">
-        /// A <see cref="MemoryStream" />
+        /// <param name="stream">
+        /// A <see cref="Stream" />
         /// </param>
-        public void AppendToMemoryStream(MemoryStream memoryStream)
+        public void CopyTo(Stream stream)
         {
             if (Packet != null)
             {
                 var bytes = Packet.Bytes;
-                memoryStream.Write(bytes, 0, bytes.Length);
+                stream.Write(bytes, 0, bytes.Length);
             }
             else if (ByteArraySegment != null)
             {
                 foreach (var b in ByteArraySegment)
-                    memoryStream.WriteByte(b);
+                    stream.WriteByte(b);
             }
         }
 

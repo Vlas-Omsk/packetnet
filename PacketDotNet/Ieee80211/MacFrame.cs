@@ -549,7 +549,7 @@ namespace PacketDotNet.Ieee80211;
                 var headerCopy = HeaderData;
                 ms.Write(headerCopy, 0, headerCopy.Length);
 
-                PayloadPacketOrData.Value.AppendToMemoryStream(ms);
+                PayloadPacketOrData.Value.CopyTo(ms);
 
                 if (AppendFcs)
                 {
