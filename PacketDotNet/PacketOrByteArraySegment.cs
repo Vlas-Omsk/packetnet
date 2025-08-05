@@ -71,12 +71,11 @@ namespace PacketDotNet;
         /// <param name="stream">
         /// A <see cref="Stream" />
         /// </param>
-        public void CopyTo(Stream stream)
+        public void WriteTo(Stream stream)
         {
             if (Packet != null)
             {
-                var bytes = Packet.Bytes;
-                stream.Write(bytes, 0, bytes.Length);
+                Packet.WriteTo(stream);
             }
             else if (ByteArraySegment != null)
             {

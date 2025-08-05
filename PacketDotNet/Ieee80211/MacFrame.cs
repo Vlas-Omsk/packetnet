@@ -197,9 +197,9 @@ namespace PacketDotNet.Ieee80211;
         /// <remarks>After calling this method the FCS will be value regardless of what the packet contains.</remarks>
         public void UpdateFrameCheckSequence()
         {
-            var bytes = Bytes;
+            var bytes = GetBytesSegment();
             var length = AppendFcs ? bytes.Length - 4 : bytes.Length;
-            FrameCheckSequence = (uint) Crc32.Compute(Bytes, 0, length);
+            FrameCheckSequence = (uint) Crc32.Compute(bytes.Bytes, bytes.Offset, length);
         }
 
         /// <summary>
@@ -485,9 +485,9 @@ namespace PacketDotNet.Ieee80211;
         {
             get
             {
-                var packetBytes = Bytes;
+                var packetBytes = GetBytesSegment();
                 var packetLength = AppendFcs ? packetBytes.Length - MacFields.FrameCheckSequenceLength : packetBytes.Length;
-                return PerformFcsCheck(packetBytes, 0, packetLength, FrameCheckSequence);
+                return PerformFcsCheck(packetBytes.Bytes, packetBytes.Offset, packetLength, FrameCheckSequence);
             }
         }
 
@@ -505,61 +505,111 @@ namespace PacketDotNet.Ieee80211;
         /// is higher performance as the data can start at an offset other than
         /// the first byte.
         /// </value>
-        public override ByteArraySegment BytesSegment
+        public override ByteArraySegment GetBytesSegment()
         {
-            get
+            Log.Debug("");
+
+            // ensure calculated values are properly updated
+            RecursivelyUpdateCalculatedValues();
+
+            // if we share memory with all of our sub packets we can take a
+            // higher performance path to retrieve the bytes
+            var totalPacketLength = TotalPacketLength;
+            if (SharesMemoryWithSubPackets && (!AppendFcs || Header.Bytes.Length >= Header.Offset + totalPacketLength + MacFields.FrameCheckSequenceLength))
             {
-                Log.Debug("");
-
-                // ensure calculated values are properly updated
-                RecursivelyUpdateCalculatedValues();
-
-                // if we share memory with all of our sub packets we can take a
-                // higher performance path to retrieve the bytes
-                var totalPacketLength = TotalPacketLength;
-                if (SharesMemoryWithSubPackets && (!AppendFcs || Header.Bytes.Length >= Header.Offset + totalPacketLength + MacFields.FrameCheckSequenceLength))
-                {
-                    var packetLength = totalPacketLength;
-                    if (AppendFcs)
-                    {
-                        packetLength += MacFields.FrameCheckSequenceLength;
-                        //We need to update the FCS field because this couldn't be done during 
-                        //RecursivelyUpdateCalculatedValues because we didn't know where it would be
-                        EndianBitConverter.Big.CopyBytes(FrameCheckSequence,
-                                                         Header.Bytes,
-                                                         Header.Offset + totalPacketLength);
-                    }
-
-                    // The high performance path that is often taken because it is called on
-                    // packets that have not had their header, or any of their sub packets, resized
-                    var newByteArraySegment = new ByteArraySegment(Header.Bytes,
-                                                                   Header.Offset,
-                                                                   packetLength);
-
-                    Log.DebugFormat("SharesMemoryWithSubPackets, returning byte array {0}",
-                                    newByteArraySegment);
-
-                    return newByteArraySegment;
-                }
-
-                Log.Debug("rebuilding the byte array");
-
-                var ms = new MemoryStream();
-
-                var headerCopy = HeaderData;
-                ms.Write(headerCopy, 0, headerCopy.Length);
-
-                PayloadPacketOrData.Value.CopyTo(ms);
-
+                var packetLength = totalPacketLength;
                 if (AppendFcs)
                 {
-                    var fcsBuffer = EndianBitConverter.Big.GetBytes(FrameCheckSequence);
-                    ms.Write(fcsBuffer, 0, fcsBuffer.Length);
+                    packetLength += MacFields.FrameCheckSequenceLength;
+                    //We need to update the FCS field because this couldn't be done during 
+                    //RecursivelyUpdateCalculatedValues because we didn't know where it would be
+                    EndianBitConverter.Big.CopyBytes(FrameCheckSequence,
+                                                        Header.Bytes,
+                                                        Header.Offset + totalPacketLength);
                 }
 
-                var newBytes = ms.ToArray();
+                // The high performance path that is often taken because it is called on
+                // packets that have not had their header, or any of their sub packets, resized
+                var newByteArraySegment = new ByteArraySegment(Header.Bytes,
+                                                                Header.Offset,
+                                                                packetLength);
 
-                return new ByteArraySegment(newBytes, 0, newBytes.Length);
+                Log.DebugFormat("SharesMemoryWithSubPackets, returning byte array {0}",
+                                newByteArraySegment);
+
+                return newByteArraySegment;
+            }
+
+            Log.Debug("rebuilding the byte array");
+
+            var ms = new MemoryStream();
+
+            ms.Write(Header.Bytes, Header.Offset, Header.Length);
+
+            PayloadPacketOrData.Value.WriteTo(ms);
+
+            if (AppendFcs)
+            {
+                var fcsBuffer = EndianBitConverter.Big.GetBytes(FrameCheckSequence);
+                ms.Write(fcsBuffer, 0, fcsBuffer.Length);
+            }
+
+            var newBytes = ms.ToArray();
+
+            return new ByteArraySegment(newBytes, 0, newBytes.Length);
+        }
+
+        /// <value>
+        /// The option to return a ByteArraySegment means that this method
+        /// is higher performance as the data can start at an offset other than
+        /// the first byte.
+        /// </value>
+        public override void WriteTo(Stream stream)
+        {
+            Log.Debug("");
+
+            // ensure calculated values are properly updated
+            RecursivelyUpdateCalculatedValues();
+
+            // if we share memory with all of our sub packets we can take a
+            // higher performance path to retrieve the bytes
+            var totalPacketLength = TotalPacketLength;
+            if (SharesMemoryWithSubPackets && (!AppendFcs || Header.Bytes.Length >= Header.Offset + totalPacketLength + MacFields.FrameCheckSequenceLength))
+            {
+                var packetLength = totalPacketLength;
+                if (AppendFcs)
+                {
+                    packetLength += MacFields.FrameCheckSequenceLength;
+                    //We need to update the FCS field because this couldn't be done during 
+                    //RecursivelyUpdateCalculatedValues because we didn't know where it would be
+                    EndianBitConverter.Big.CopyBytes(FrameCheckSequence,
+                                                        Header.Bytes,
+                                                        Header.Offset + totalPacketLength);
+                }
+
+                // The high performance path that is often taken because it is called on
+                // packets that have not had their header, or any of their sub packets, resized
+                var newByteArraySegment = new ByteArraySegment(Header.Bytes,
+                                                                Header.Offset,
+                                                                packetLength);
+
+                Log.DebugFormat("SharesMemoryWithSubPackets, returning byte array {0}",
+                                newByteArraySegment);
+
+                stream.Write(newByteArraySegment.Bytes, newByteArraySegment.Offset, newByteArraySegment.Length);
+                return;
+            }
+
+            Log.Debug("rebuilding the byte array");
+
+            stream.Write(Header.Bytes, Header.Offset, Header.Length);
+
+            PayloadPacketOrData.Value.WriteTo(stream);
+
+            if (AppendFcs)
+            {
+                var fcsBuffer = EndianBitConverter.Big.GetBytes(FrameCheckSequence);
+                stream.Write(fcsBuffer, 0, fcsBuffer.Length);
             }
         }
 

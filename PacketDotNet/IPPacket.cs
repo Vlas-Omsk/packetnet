@@ -97,7 +97,7 @@ namespace PacketDotNet;
 
                 // update the payload length based on the size
                 // of the payload packet
-                var newPayloadLength = (ushort) base.PayloadPacket.BytesSegment.Length;
+                var newPayloadLength = (ushort) base.PayloadPacket.GetBytesSegment().Length;
                 Log.DebugFormat("newPayloadLength {0}", newPayloadLength);
                 PayloadLength = newPayloadLength;
             }

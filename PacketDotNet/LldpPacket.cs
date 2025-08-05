@@ -88,19 +88,22 @@ namespace PacketDotNet;
         /// the Packet class uses where we check to see if each TLVs uses the
         /// same byte[] and that there are no gaps.
         /// </summary>
-        public override ByteArraySegment BytesSegment
+        public override ByteArraySegment GetBytesSegment()
         {
-            get
-            {
-                var memoryStream = new MemoryStream();
-                foreach (var tlv in TlvCollection)
-                {
-                    var tlvBytes = tlv.Bytes;
-                    memoryStream.Write(tlvBytes, 0, tlvBytes.Length);
-                }
+            var memoryStream = new MemoryStream();
 
-                var msArray = memoryStream.ToArray();
-                return new ByteArraySegment(msArray, 0, msArray.Length);
+            WriteTo(memoryStream);
+
+            var msArray = memoryStream.ToArray();
+            return new ByteArraySegment(msArray, 0, msArray.Length);
+        }
+
+        public override void WriteTo(Stream stream)
+        {
+            foreach (var tlv in TlvCollection)
+            {
+                var tlvBytes = tlv.Bytes;
+                stream.Write(tlvBytes, 0, tlvBytes.Length);
             }
         }
 

@@ -99,8 +99,8 @@ namespace PacketDotNet;
                 var offset = 0;
                 foreach (var packet in value)
                 {
-                    var packetBytes = packet.Bytes;
-                    Array.Copy(packetBytes, 0, Header.Bytes, Header.Offset + offset, packetBytes.Length);
+                    var packetBytes = packet.GetBytesSegment();
+                    Array.Copy(packetBytes.Bytes, packetBytes.Offset, Header.Bytes, Header.Offset + offset, packetBytes.Length);
                     offset += packetBytes.Length;
                 }
             }

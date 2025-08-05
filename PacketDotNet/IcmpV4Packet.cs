@@ -171,7 +171,9 @@ namespace PacketDotNet;
 
             Checksum = 0; // This needs to be reset first to calculate the checksum.
 
-            var calculatedChecksum = (ushort) ChecksumUtils.OnesComplementSum(Bytes, 0, Bytes.Length);
+            var bytes = GetBytesSegment();
+
+            var calculatedChecksum = (ushort) ChecksumUtils.OnesComplementSum(bytes, []);
 
             Checksum = originalChecksum;
 

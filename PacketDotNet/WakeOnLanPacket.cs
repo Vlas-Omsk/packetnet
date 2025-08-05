@@ -87,7 +87,7 @@ namespace PacketDotNet;
 
             // set the header field, header field values are retrieved from this byte array
             Header = new ByteArraySegment(byteArraySegment);
-            Header.Length = Bytes.Length;
+            Header.Length = GetBytesSegment().Length;
         }
 
         /// <summary>
@@ -126,7 +126,7 @@ namespace PacketDotNet;
         {
             get
             {
-                int passwordLength = HeaderData.Length - WakeOnLanFields.PasswordPosition;
+                int passwordLength = Header.Length - WakeOnLanFields.PasswordPosition;
 
                 // If 6-byte length, it will be dissected as an Ethernet address.
                 // If 4-byte length, it will be dissected as an IPv4 address.

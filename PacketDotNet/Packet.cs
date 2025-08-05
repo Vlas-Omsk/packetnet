@@ -47,67 +47,6 @@ namespace PacketDotNet;
         protected LazySlim<PacketOrByteArraySegment> PayloadPacketOrData = new(null);
 
         /// <summary>
-        /// Gets the actual bytes containing this packet and its payload.
-        /// </summary>
-        /// <remarks>Use <see cref="BytesSegment" /> for optimal performance.</remarks>
-        public virtual byte[] Bytes => BytesSegment.ActualBytes();
-
-        /// <summary>
-        /// Gets a <see cref="ByteArraySegment" /> with the data that can start at an offset other than the first byte.
-        /// </summary>
-        public virtual ByteArraySegment BytesSegment
-        {
-            get
-            {
-                // ensure calculated values are properly updated
-                RecursivelyUpdateCalculatedValues();
-
-                // if we share memory with all of our sub packets we can take a
-                // higher performance path to retrieve the bytes
-                if (SharesMemoryWithSubPackets)
-                {
-                    ByteArraySegment byteArraySegment;
-
-                    // The high performance path that is often taken because it is called on
-                    // packets that have not had their header, or any of their sub packets, resized
-                    if (PayloadPacketOrData.IsValueCreated && PayloadPacketOrData.Value.Type == PayloadType.Packet && PayloadPacket != null)
-                    {
-                        byteArraySegment = new ByteArraySegment(Header.Bytes,
-                                                                Header.Offset,
-                                                                Header.Length + PayloadPacket.TotalPacketLength);
-                    }
-                    else if (PayloadPacketOrData.IsValueCreated && PayloadPacketOrData.Value.Type == PayloadType.Bytes && PayloadDataSegment != null)
-                    {
-                        byteArraySegment = new ByteArraySegment(Header.Bytes,
-                                                                Header.Offset,
-                                                                Header.Length + PayloadDataSegment.Length);
-                    }
-                    else
-                    {
-                        byteArraySegment = new ByteArraySegment(Header.Bytes,
-                                                                Header.Offset,
-                                                                Header.BytesLength - Header.Offset);
-                    }
-
-                    Log.DebugFormat("SharesMemoryWithSubPackets, returning byte array {0}", byteArraySegment);
-                    return byteArraySegment;
-                }
-
-                Log.Debug("rebuilding the byte array");
-
-                var memoryStream = new MemoryStream();
-
-                var headerCopy = HeaderData;
-                memoryStream.Write(headerCopy, 0, headerCopy.Length);
-
-                PayloadPacketOrData.Value.CopyTo(memoryStream);
-
-                var bytes = memoryStream.ToArray();
-                return new ByteArraySegment(bytes, 0, bytes.Length);
-        }
-        }
-
-        /// <summary>
         /// Color used when generating the text description of a packet
         /// </summary>
         public virtual string Color => AnsiEscapeSequences.Black;
@@ -127,11 +66,6 @@ namespace PacketDotNet;
         /// <c>true</c> if this packet has a payload packet; otherwise, <c>false</c>.
         /// </value>
         public virtual bool HasPayloadPacket => PayloadPacketOrData.Value.Type == PayloadType.Packet;
-
-        /// <summary>
-        /// Gets the bytes of the header's data.
-        /// </summary>
-        public virtual byte[] HeaderData => Header.ActualBytes();
 
         /// <summary>
         /// Gets the header's data as a <see cref="ByteArraySegment" />.
@@ -308,7 +242,58 @@ namespace PacketDotNet;
             }
         }
 
-        public void CopyTo(Stream stream)
+        /// <summary>
+        /// Gets a <see cref="ByteArraySegment" /> with the data that can start at an offset other than the first byte.
+        /// </summary>
+        public virtual ByteArraySegment GetBytesSegment()
+        {
+            // ensure calculated values are properly updated
+            RecursivelyUpdateCalculatedValues();
+
+            // if we share memory with all of our sub packets we can take a
+            // higher performance path to retrieve the bytes
+            if (SharesMemoryWithSubPackets)
+            {
+                ByteArraySegment byteArraySegment;
+
+                // The high performance path that is often taken because it is called on
+                // packets that have not had their header, or any of their sub packets, resized
+                if (PayloadPacketOrData.IsValueCreated && PayloadPacketOrData.Value.Type == PayloadType.Packet && PayloadPacket != null)
+                {
+                    byteArraySegment = new ByteArraySegment(Header.Bytes,
+                                                            Header.Offset,
+                                                            Header.Length + PayloadPacket.TotalPacketLength);
+                }
+                else if (PayloadPacketOrData.IsValueCreated && PayloadPacketOrData.Value.Type == PayloadType.Bytes && PayloadDataSegment != null)
+                {
+                    byteArraySegment = new ByteArraySegment(Header.Bytes,
+                                                            Header.Offset,
+                                                            Header.Length + PayloadDataSegment.Length);
+                }
+                else
+                {
+                    byteArraySegment = new ByteArraySegment(Header.Bytes,
+                                                            Header.Offset,
+                                                            Header.BytesLength - Header.Offset);
+                }
+
+                Log.DebugFormat("SharesMemoryWithSubPackets, returning byte array {0}", byteArraySegment);
+                return byteArraySegment;
+            }
+
+            Log.Debug("rebuilding the byte array");
+
+            var memoryStream = new MemoryStream();
+
+            memoryStream.Write(Header.Bytes, Header.Offset, Header.Length);
+
+            PayloadPacketOrData.Value.WriteTo(memoryStream);
+
+            var bytes = memoryStream.ToArray();
+            return new ByteArraySegment(bytes, 0, bytes.Length);
+        }
+
+        public virtual void WriteTo(Stream stream)
         {
             // ensure calculated values are properly updated
             RecursivelyUpdateCalculatedValues();
@@ -348,7 +333,7 @@ namespace PacketDotNet;
 
             stream.Write(Header.Bytes, Header.Offset, Header.Length);
 
-            PayloadPacketOrData.Value.CopyTo(stream);
+            PayloadPacketOrData.Value.WriteTo(stream);
     }
 
         /// <summary>
@@ -487,7 +472,7 @@ namespace PacketDotNet;
         /// </returns>
         public string PrintHex()
         {
-            var data = BytesSegment.Bytes;
+            var data = GetBytesSegment().Bytes;
             var buffer = new StringBuilder();
             var bytes = "";
             var ascii = "";
